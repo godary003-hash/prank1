@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Система заблокирована</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon.png">
+
+<style>
+  body {
+    margin: 0; height: 100vh;
+    background: #000; color: #0f0;
+    font-family: monospace;
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: center;
+    text-align: center; padding: 20px;
+  }
+  h1 { font-size: 2em; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  p { max-width: 500px; line-height: 1.5; }
+  input {
+    margin-top: 30px; padding: 12px 20px;
+    font-size: 1.2em; font-family: monospace;
+    text-align: center; letter-spacing: 5px;
+    border: 2px solid #0f0; border-radius: 8px;
+    background: #111; color: #0f0;
+    outline: none; width: 200px;
+  }
+  input:focus { box-shadow: 0 0 15px #0f0; }
+  button {
+    margin-top: 15px; padding: 12px 40px;
+    font-size: 1.2em; background: #0f0; color: #000;
+    border: none; border-radius: 8px; cursor: pointer;
+    font-weight: bold;
+  }
+  button:active { transform: scale(0.97); }
+  #error { color: #f00; margin-top: 10px; min-height: 20px; }
+</style>
+</head>
+<body>
+  <h1>⚠️ УСТРОЙСТВО ЗАБЛОКИРОВАНО ⚠️</h1>
+  <p>Все ваши файлы зашифрованы.<br>Для разблокировки введите пароль.</p>
+  <p id="timer">Осталось: 10:00</p>
+
+  <input id="code" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autofocus>
+  <button onclick="check()">Разблокировать</button>
+  <div id="error"></div>
+
+<script>
+  // Регистрация Service Worker (офлайн-режим)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => console.log('SW зарегистрирован'))
+      .catch(err => console.log('SW ошибка:', err));
+  }
+
+  // ===== СИРЕНА (Web Audio API) =====
+  let audioCtx = null, sirenOsc = null, sirenLfo = null, sirenStarted = false;
+
+  function startSiren() {
+    if (sirenStarted) return;
+    sirenStarted = true;
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      sirenOsc = audioCtx.createOscillator();
+      sirenOsc.type = 'sawtooth';
+      sirenOsc.frequency.value = 600;
+
+      sirenLfo = audioCtx.createOscillator();
+      sirenLfo.type = 'sine';
+      sirenLfo.frequency.value = 0.8;
+
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 300;
+      sirenLfo.connect(lfoGain);
+      lfoGain.connect(sirenOsc.frequency);
+
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.15;
+      sirenOsc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      sirenOsc.start();
+      sirenLfo.start();
+      setTimeout(stopSiren, 30000);
+    } catch (e) { console.log('Звук не запустился:', e); }
+  }
+
+  function stopSiren() {
+    try {
+      if (sirenOsc) sirenOsc.stop();
+      if (sirenLfo) sirenLfo.stop();
+      if (audioCtx) audioCtx.close();
+    } catch (e) {}
+    sirenOsc = sirenLfo = audioCtx = null;
+  }
+
+  // Сирена запускается при первом касании/клике/клавише
+  ['click', 'touchstart', 'keydown'].forEach(evt => {
+    document.addEventListener(evt, startSiren, { once: true });
+  });
+
+  // ===== ТАЙМЕР =====
+  let t = 600; // 10 минут
+  const el = document.getElementById('timer');
+  const id = setInterval(() => {
+    t--;
+    const m = String(Math.floor(t/60)).padStart(2,'0');
+    const s = String(t%60).padStart(2,'0');
+    el.textContent = `Осталось: ${m}:${s}`;
+    if (t <= 0) { clearInterval(id); unlock(); }
+  }, 1000);
+
+  // ===== ПАРОЛЬ =====
+  const SECRET = "1546";
+
+  document.getElementById('code').addEventListener('keydown', e => {
+    if (e.key === 'Enter') check();
+  });
+
+  function check() {
+    const val = document.getElementById('code').value.trim();
+    if (val === SECRET) {
+      unlock();
+    } else {
+      const err = document.getElementById('error');
+      err.textContent = "❌ Неверный пароль";
+      err.style.animation = "shake 0.3s";
+      setTimeout(() => err.style.animation = "", 300);
+    }
+  }
+
+  function unlock() {
+    stopSiren();
+    clearInterval(id);
+    document.body.innerHTML = `
+      <div style="font-family:sans-serif;color:#fff;text-align:center;padding:20px">
+        <h1 style="font-size:3em">😂 ШУТКА!</h1>
+        <p style="font-size:1.2em">Это был безобидный пранк.<br>Ничего не зашифровано, всё в порядке.</p>
+        <p style="color:#888;font-size:14px">Пароль был <b>1546</b> 🤝</p>
+        <p style="color:#555;font-size:13px;margin-top:20px">Вкладка останется открытой — закрой её вручную 😉</p>
+      </div>`;
+  }
+
+  // Тряска при ошибке
+  const style = document.createElement('style');
+  style.textContent = `
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      75% { transform: translateX(8px); }
+    }`;
+  document.head.appendChild(style);
+</script>
+</body>
+</html>
